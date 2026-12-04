@@ -219,11 +219,16 @@ public class FeedPollService {
                 added++;
                 log.info("[{}] 추가: {} ({})", email, title, videoId);
             } catch (GoogleApiException e) {
-                if (e.isDuplicate() || e.isVideoNotFound()) {
-                    // 이미 있거나 비공개/삭제된 영상: 재시도해도 의미 없으므로 처리 완료로 기록
+                if (e.isDuplicate()) {
+                    // 이미 재생목록에 있는 영상: 처리 완료로 기록
                     seenVideoRepository.markSeen(accountId, List.of(videoId));
                     skipped++;
                     log.info("[{}] 건너뜀: {} ({}) - {}", email, title, videoId, e.getMessage());
+                } else if (e.isVideoNotFound()) {
+                    // 회원 우선 공개 등으로 접근할 수 없는 영상: seen 처리하지 않아 공개되면 다음 실행에서 추가된다.
+                    // (삭제/비공개 영상도 포함되며, 수집 기간(maxAge)이 지나면 후보에서 자연히 제외된다.)
+                    skipped++;
+                    log.info("[{}] 건너뜀(다음 실행에서 재시도): {} ({}) - {}", email, title, videoId, e.getMessage());
                 } else if (e.isQuotaExceeded()) {
                     log.error("[{}] YouTube API 일일 쿼터 초과. 남은 영상은 다음 실행에서 처리합니다.", email);
                     failed += remaining;
