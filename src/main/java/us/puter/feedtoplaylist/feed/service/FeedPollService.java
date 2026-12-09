@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
+import us.puter.feedtoplaylist.feed.client.LiveDetector;
 import us.puter.feedtoplaylist.feed.client.RssFeedClient;
 import us.puter.feedtoplaylist.feed.client.ShortsDetector;
 import us.puter.feedtoplaylist.feed.model.FeedEntry;
@@ -39,6 +40,7 @@ public class FeedPollService {
     private final GoogleOAuthClient oauthClient;
     private final YouTubeClient youTubeClient;
     private final RssFeedClient rssFeedClient;
+    private final LiveDetector liveDetector;
     private final ShortsDetector shortsDetector;
     private final AccountRepository accountRepository;
     private final SubscriptionRepository subscriptionRepository;
@@ -50,6 +52,11 @@ public class FeedPollService {
 
         public static final PollResult EMPTY = new PollResult(0, 0, 0, 0);
 
+        /**
+         * 두 폴링 결과 합산
+         * @param o 합산할 다른 폴링 결과
+         * @return 항목별로 합산된 새 PollResult
+         */
         public PollResult plus(PollResult o) {
             return new PollResult(added + o.added, skipped + o.skipped, failed + o.failed, baselinedChannels + o.baselinedChannels);
         }
@@ -60,7 +67,9 @@ public class FeedPollService {
     }
 
     /**
-     * 한 계정의 폴링 1회: 토큰 갱신 → (필요 시) 구독 동기화 → RSS 수집 → 신규 영상을 재생목록에 추가
+     * 계정 1회 폴링 (토큰 갱신 → 필요 시 구독 동기화 → RSS 수집 → 신규 영상 재생목록 추가)
+     * @param account 폴링 대상 계정
+     * @return 처리 결과 요약
      */
     public PollResult pollAccount(Account account) {
         String accessToken;
@@ -87,7 +96,10 @@ public class FeedPollService {
     }
 
     /**
-     * 재생목록 ID 확보: 저장된 값 → 제목으로 검색 → 신규 생성
+     * 대상 재생목록 ID 확보 (저장된 값 → 제목으로 검색 → 신규 생성)
+     * @param account 대상 계정
+     * @param accessToken 유효한 Google access token
+     * @return 확보된 재생목록 ID
      */
     public String ensurePlaylist(Account account, String accessToken) {
         if (account.playlistId() != null) {
@@ -104,12 +116,22 @@ public class FeedPollService {
         return playlistId;
     }
 
+    /**
+     * 구독 목록 재동기화 필요 여부 확인
+     * @param account 대상 계정
+     * @return 동기화 주기 경과 또는 최초 동기화 여부
+     */
     private boolean needsSubscriptionSync(Account account) {
         return account.subscriptionsSyncedAt() == null
                 || account.subscriptionsSyncedAt().atZone(ZoneId.systemDefault()).toInstant().plus(properties.subscriptionSyncInterval())
                 .isBefore(Instant.now());
     }
 
+    /**
+     * YouTube 구독 목록 조회 후 DB 동기화 및 동기화 시각 갱신
+     * @param account 대상 계정
+     * @param accessToken 유효한 Google access token
+     */
     private void syncSubscriptions(Account account, String accessToken) {
         List<YouTubeClient.SubscribedChannel> channels = youTubeClient.listSubscriptions(accessToken);
         if (channels.isEmpty()) {
@@ -122,6 +144,11 @@ public class FeedPollService {
         log.info("[{}] 구독 동기화: 총 {}개 (신규 {}, 해지 {})", account.email(), channels.size(), diff[0], diff[1]);
     }
 
+    /**
+     * 구독 채널별 RSS 피드 병렬 수집 (가상 스레드)
+     * @param subscriptions 구독 채널 목록
+     * @return 채널 ID → 피드 항목 목록 맵
+     */
     private Map<String, List<FeedEntry>> fetchFeeds(List<Subscription> subscriptions) {
         Map<String, List<FeedEntry>> result = new ConcurrentHashMap<>();
         Semaphore semaphore = new Semaphore(Math.max(1, properties.rssConcurrency()));
@@ -144,6 +171,15 @@ public class FeedPollService {
         return result;
     }
 
+    /**
+     * 신규 채널 기준 설정 및 새 영상 필터링(라이브·쇼츠 제외) 후 게시 시간순 재생목록 추가
+     * @param account 대상 계정
+     * @param accessToken 유효한 Google access token
+     * @param playlistId 대상 재생목록 ID
+     * @param subscriptions 구독 채널 목록
+     * @param feeds 채널별 수집된 피드 맵
+     * @return 처리 결과 요약
+     */
     private PollResult process(Account account, String accessToken, String playlistId,
             List<Subscription> subscriptions, Map<String, List<FeedEntry>> feeds) {
         UUID accountId = account.id();
@@ -184,10 +220,10 @@ public class FeedPollService {
         // 오래된 영상부터 추가해야 재생목록 순서가 게시 시간순이 된다.
         candidates.sort(Comparator.comparing(c -> c.entry().publishedAt()));
 
-        Set<String> liveIds = Set.of();
+        Map<String, String> liveBroadcasts = Map.of();
         if (properties.skipLive() && !candidates.isEmpty()) {
             try {
-                liveIds = youTubeClient.findLiveVideoIds(accessToken,
+                liveBroadcasts = youTubeClient.findLiveBroadcastContents(accessToken,
                         candidates.stream().map(c -> c.entry().videoId()).toList());
             } catch (GoogleApiException e) {
                 // 판별 실패 시 라이브가 아닌 것으로 취급(fail-open)
@@ -206,10 +242,26 @@ public class FeedPollService {
             String videoId = candidate.entry().videoId();
             String title = candidate.entry().title();
 
-            if (liveIds.contains(videoId)
-                    || (properties.skipShorts() && shortsDetector.isShort(videoId))) {
+            String liveBroadcastContent = liveBroadcasts.get(videoId);
+            if (liveBroadcastContent != null) {
+                if (liveDetector.isLiveContent(videoId)) {
+                    seenVideoRepository.markSeen(accountId, List.of(videoId));
+                    skipped++;
+                    log.info("[{}] 건너뜀(라이브): {} ({})", email, title, videoId);
+                    continue;
+                }
+                if ("upcoming".equals(liveBroadcastContent)) {
+                    // 최초 공개(프리미어) 예정 영상: 공개된 뒤 추가되도록 seen 처리하지 않고 다음 실행에서 재시도한다.
+                    skipped++;
+                    log.info("[{}] 건너뜀(최초 공개 예정, 다음 실행에서 재시도): {} ({})", email, title, videoId);
+                    continue;
+                }
+            }
+
+            if (properties.skipShorts() && shortsDetector.isShort(videoId)) {
                 seenVideoRepository.markSeen(accountId, List.of(videoId));
                 skipped++;
+                log.info("[{}] 건너뜀(쇼츠): {} ({})", email, title, videoId);
                 continue;
             }
 

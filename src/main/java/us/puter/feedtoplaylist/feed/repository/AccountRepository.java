@@ -25,6 +25,10 @@ public class AccountRepository extends AccountDao {
         this.dsl = dsl;
     }
 
+    /**
+     * 활성(ACTIVE) 상태 계정 전체 조회 (ID 순)
+     * @return 활성 계정 목록
+     */
     public List<Account> findActive() {
         return dsl.selectFrom(ACCOUNT)
                 .where(ACCOUNT.STATUS.eq("ACTIVE"))
@@ -33,7 +37,11 @@ public class AccountRepository extends AccountDao {
     }
 
     /**
-     * 재연결 시 refresh token 을 갱신하고 ACTIVE 로 복구한다.
+     * 계정 등록 또는 재연결 시 refresh token 갱신 및 ACTIVE 복구
+     * @param googleSub Google 계정 고유 식별자(sub)
+     * @param email Google 계정 이메일
+     * @param refreshTokenEnc 암호화된 refresh token
+     * @return 저장 또는 갱신된 계정 정보
      */
     public Account upsert(String googleSub, String email, String refreshTokenEnc) {
         return dsl.insertInto(ACCOUNT)
@@ -53,6 +61,11 @@ public class AccountRepository extends AccountDao {
                 .into(Account.class);
     }
 
+    /**
+     * 계정의 대상 재생목록 ID 갱신
+     * @param id 계정 ID
+     * @param playlistId 재생목록 ID (삭제 감지 시 null)
+     */
     public void updatePlaylistId(UUID id, String playlistId) {
         dsl.update(ACCOUNT)
                 .set(ACCOUNT.PLAYLIST_ID, playlistId)
@@ -61,6 +74,11 @@ public class AccountRepository extends AccountDao {
                 .execute();
     }
 
+    /**
+     * 구독 목록 마지막 동기화 시각 갱신
+     * @param id 계정 ID
+     * @param at 동기화 시각
+     */
     public void updateSubscriptionsSyncedAt(UUID id, Instant at) {
         dsl.update(ACCOUNT)
                 .set(ACCOUNT.SUBSCRIPTIONS_SYNCED_AT, LocalDateTime.ofInstant(at, ZoneId.systemDefault()))
@@ -69,6 +87,10 @@ public class AccountRepository extends AccountDao {
                 .execute();
     }
 
+    /**
+     * refresh token 이 폐기된 계정의 상태를 REVOKED 로 전환
+     * @param id 계정 ID
+     */
     public void markRevoked(UUID id) {
         dsl.update(ACCOUNT)
                 .set(ACCOUNT.STATUS, "REVOKED")

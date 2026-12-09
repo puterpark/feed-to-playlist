@@ -28,6 +28,11 @@ public class SubscriptionRepository extends SubscriptionDao {
         this.dsl = dsl;
     }
 
+    /**
+     * 계정의 전체 구독 채널 조회
+     * @param accountId 계정 ID
+     * @return 구독 채널 목록
+     */
     public List<Subscription> findByAccount(UUID accountId) {
         return dsl.selectFrom(SUBSCRIPTION)
                 .where(SUBSCRIPTION.ACCOUNT_ID.eq(accountId))
@@ -35,7 +40,9 @@ public class SubscriptionRepository extends SubscriptionDao {
     }
 
     /**
-     * 구독 목록 동기화: 신규 구독은 baselined=false 로 추가, 구독 해지된 채널은 삭제.
+     * 구독 목록 동기화 (신규 구독은 baselined=false 로 추가, 구독 해지 채널은 삭제)
+     * @param accountId 계정 ID
+     * @param channels YouTube 에서 조회한 현재 구독 채널 목록
      * @return {추가 수, 삭제 수}
      */
     public int[] sync(UUID accountId, List<SubscribedChannel> channels) {
@@ -69,6 +76,11 @@ public class SubscriptionRepository extends SubscriptionDao {
         return new int[]{added, removed.size()};
     }
 
+    /**
+     * 구독 채널의 기준 설정 완료(baselined=true) 표시
+     * @param accountId 계정 ID
+     * @param channelId YouTube 채널 ID
+     */
     public void markBaselined(UUID accountId, String channelId) {
         dsl.update(SUBSCRIPTION)
                 .set(SUBSCRIPTION.BASELINED, true)

@@ -10,11 +10,10 @@ import us.puter.feedtoplaylist.global.exception.GoogleApiException;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -33,7 +32,9 @@ public class YouTubeClient {
     }
 
     /**
-     * 내가 구독 중인 모든 채널
+     * 구독 중인 전체 채널 목록 조회
+     * @param accessToken 유효한 Google access token
+     * @return 구독 채널 목록
      */
     public List<SubscribedChannel> listSubscriptions(String accessToken) {
         List<SubscribedChannel> result = new ArrayList<>();
@@ -55,7 +56,10 @@ public class YouTubeClient {
     }
 
     /**
-     * 내 재생목록 중 제목이 일치하는 것
+     * 제목이 일치하는 내 재생목록 ID 조회
+     * @param accessToken 유효한 Google access token
+     * @param title 검색할 재생목록 제목
+     * @return 일치하는 재생목록 ID (없으면 empty)
      */
     public Optional<String> findPlaylistIdByTitle(String accessToken, String title) {
         String pageToken = null;
@@ -73,6 +77,12 @@ public class YouTubeClient {
         return Optional.empty();
     }
 
+    /**
+     * 지정한 제목의 비공개 재생목록 신규 생성
+     * @param accessToken 유효한 Google access token
+     * @param title 생성할 재생목록 제목
+     * @return 생성된 재생목록 ID
+     */
     public String createPlaylist(String accessToken, String title) {
         Map<String, Object> request = Map.of(
                 "snippet", Map.of("title", title, "description", "feed-to-playlist 가 구독 채널의 새 영상을 자동으로 추가합니다."),
@@ -92,6 +102,9 @@ public class YouTubeClient {
 
     /**
      * 재생목록 끝에 영상 추가
+     * @param accessToken 유효한 Google access token
+     * @param playlistId 대상 재생목록 ID
+     * @param videoId 추가할 YouTube 영상 ID
      */
     public void addVideo(String accessToken, String playlistId, String videoId) {
         Map<String, Object> request = Map.of(
@@ -111,22 +124,27 @@ public class YouTubeClient {
     }
 
     /**
-     * 라이브 방송/예정/종료된 방송/프리미어(liveStreamingDetails 가 있는 영상)의 ID만 골라낸다. (쿼터: 50개당 1)
+     * liveStreamingDetails 가 있는 영상(라이브·프리미어)의 방송 상태 조회 (쿼터: 50개당 1)
+     * @param accessToken 유효한 Google access token
+     * @param videoIds 조회할 YouTube 영상 ID 목록
+     * @return 영상 ID → liveBroadcastContent("upcoming"|"live"|"none") 맵
      */
-    public Set<String> findLiveVideoIds(String accessToken, Collection<String> videoIds) {
-        Set<String> result = new HashSet<>();
+    public Map<String, String> findLiveBroadcastContents(String accessToken, Collection<String> videoIds) {
+        Map<String, String> result = new HashMap<>();
         List<String> ids = new ArrayList<>(videoIds);
 
         for (int from = 0; from < ids.size(); from += 50) {
             String joined = String.join(",", ids.subList(from, Math.min(from + 50, ids.size())));
             JsonNode body = call(() -> restClient.get()
-                    .uri(BASE + "/videos?part=liveStreamingDetails&id={ids}&maxResults=50", joined)
+                    .uri(BASE + "/videos?part=liveStreamingDetails,snippet&id={ids}&maxResults=50", joined)
                     .headers(h -> h.setBearerAuth(accessToken))
                     .retrieve()
                     .body(JsonNode.class));
             for (JsonNode item : body.path("items")) {
                 if (item.has("liveStreamingDetails")) {
-                    result.add(item.path("id").asText());
+                    String videoId = item.path("id").asText();
+                    String broadcastContent = item.path("snippet").path("liveBroadcastContent").asText("none");
+                    result.put(videoId, broadcastContent);
                 }
             }
         }
@@ -134,6 +152,14 @@ public class YouTubeClient {
         return result;
     }
 
+    /**
+     * 페이지네이션 YouTube Data API GET 엔드포인트 단일 페이지 조회
+     * @param accessToken 유효한 Google access token
+     * @param path API 경로 (예: /subscriptions)
+     * @param params 추가 쿼리 파라미터
+     * @param pageToken 다음 페이지 토큰 (첫 페이지는 null)
+     * @return 응답 JSON 노드
+     */
     private JsonNode getPage(String accessToken, String path, Map<String, String> params, String pageToken) {
         return call(() -> restClient.get()
                 .uri(uriBuilder -> {
@@ -150,6 +176,11 @@ public class YouTubeClient {
                 .body(JsonNode.class));
     }
 
+    /**
+     * YouTube API 요청 실행 및 HTTP 오류의 GoogleApiException 변환
+     * @param request 실행할 HTTP 요청 공급자
+     * @return 응답 JSON 노드
+     */
     private JsonNode call(Supplier<JsonNode> request) {
         try {
             return request.get();

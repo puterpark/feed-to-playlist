@@ -15,6 +15,11 @@ public class JobRunner implements CommandLineRunner {
 
     private final PollFeedJob pollFeedJob;
 
+    /**
+     * 첫 번째 커맨드라인 인자(잡 이름)에 해당하는 배치 작업 1회 실행
+     * @param args 커맨드라인 인자 (첫 번째 인자: 실행할 잡 이름)
+     * @throws Exception 배치 실행 중 예외 발생 시
+     */
     @Override
     public void run(String... args) throws Exception {
         String jobName = args.length > 0 ? args[0] : "";

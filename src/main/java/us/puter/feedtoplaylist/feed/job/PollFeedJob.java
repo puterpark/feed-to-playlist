@@ -29,6 +29,9 @@ public class PollFeedJob {
 
     private final ReentrantLock lock = new ReentrantLock();
 
+    /**
+     * 모든 활성 계정의 구독 피드 폴링 및 보관 기간(60일) 경과 seen_video 정리
+     */
     public void execute() {
         if (!lock.tryLock()) {
             log.warn("[{}]: 이전 실행이 아직 진행 중이라 건너뜁니다.", JOB_NAME);

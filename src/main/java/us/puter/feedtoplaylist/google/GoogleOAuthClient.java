@@ -34,6 +34,11 @@ public class GoogleOAuthClient {
 
     }
 
+    /**
+     * refresh token 발급을 보장하는 Google OAuth 동의 화면 URL 생성
+     * @param state CSRF 검증용 state 값
+     * @return Google OAuth 인가 URL
+     */
     public String authorizationUrl(String state) {
         return UriComponentsBuilder.fromUriString(AUTH_URL)
                 .queryParam("client_id", properties.clientId())
@@ -49,6 +54,11 @@ public class GoogleOAuthClient {
                 .toUriString();
     }
 
+    /**
+     * OAuth 인가 코드(code)를 access/refresh token 으로 교환
+     * @param code Google OAuth 콜백으로 전달된 인가 코드
+     * @return 발급된 토큰 응답
+     */
     public TokenResponse exchangeCode(String code) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "authorization_code");
@@ -61,6 +71,11 @@ public class GoogleOAuthClient {
         return new TokenResponse(body.path("access_token").asText(null), body.path("refresh_token").asText(null));
     }
 
+    /**
+     * refresh token 으로 새 access token 발급
+     * @param refreshToken 저장된 refresh token
+     * @return 새로 발급된 access token
+     */
     public String refreshAccessToken(String refreshToken) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("grant_type", "refresh_token");
@@ -71,6 +86,11 @@ public class GoogleOAuthClient {
         return postToken(form).path("access_token").asText(null);
     }
 
+    /**
+     * access token 으로 로그인한 Google 계정 정보(sub, email) 조회
+     * @param accessToken 유효한 Google access token
+     * @return 사용자 식별자 및 이메일 정보
+     */
     public UserInfo userInfo(String accessToken) {
         try {
             JsonNode body = restClient.get()
@@ -84,6 +104,11 @@ public class GoogleOAuthClient {
         }
     }
 
+    /**
+     * Google OAuth 토큰 엔드포인트 폼 POST 요청
+     * @param form 요청 폼 파라미터
+     * @return 응답 JSON 노드
+     */
     private JsonNode postToken(MultiValueMap<String, String> form) {
         try {
             return restClient.post()

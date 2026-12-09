@@ -22,6 +22,12 @@ public final class FeedParser {
     private FeedParser() {
     }
 
+    /**
+     * Atom XML 스트림 파싱 및 영상 항목 목록 추출
+     * @param in Atom XML 입력 스트림
+     * @return 파싱된 피드 항목 목록
+     * @throws Exception XML 파싱 또는 스트림 읽기 실패 시
+     */
     public static List<FeedEntry> parse(InputStream in) throws Exception {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
@@ -54,6 +60,12 @@ public final class FeedParser {
         return result;
     }
 
+    /**
+     * 부모 엘리먼트 직계 자식 중 지정한 로컬 이름의 첫 번째 노드 텍스트 조회
+     * @param parent 부모 XML 엘리먼트
+     * @param localName 조회할 자식 태그의 로컬 이름
+     * @return 공백이 제거된 텍스트 (없으면 null)
+     */
     private static String text(Element parent, String localName) {
         NodeList nodes = parent.getElementsByTagNameNS("*", localName);
         for (int i = 0; i < nodes.getLength(); i++) {

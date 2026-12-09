@@ -22,6 +22,11 @@ public class ShortsDetector {
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
+    /**
+     * /shorts/{videoId} HEAD 요청의 200 응답 여부로 쇼츠 판별
+     * @param videoId YouTube 영상 ID
+     * @return 쇼츠 여부 (실패 시 false)
+     */
     public boolean isShort(String videoId) {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create("https://www.youtube.com/shorts/" + videoId))

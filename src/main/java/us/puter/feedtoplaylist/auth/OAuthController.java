@@ -41,6 +41,11 @@ public class OAuthController {
     private final FeedPollService feedPollService;
     private final SecureRandom random = new SecureRandom();
 
+    /**
+     * CSRF 방지용 state 세션 저장 및 Google OAuth 동의 화면 리다이렉트
+     * @param session HTTP 세션
+     * @return Google OAuth 동의 화면 리다이렉트 응답
+     */
     @GetMapping("/oauth/google/login")
     public ResponseEntity<Void> login(HttpSession session) {
         byte[] bytes = new byte[24];
@@ -53,6 +58,14 @@ public class OAuthController {
                 .build();
     }
 
+    /**
+     * Google OAuth 콜백 처리 (토큰 저장 및 대상 재생목록 준비)
+     * @param code Google 에서 발급한 인가 코드
+     * @param state CSRF 검증용 state 값
+     * @param error 사용자가 취소하거나 Google 에서 반환한 오류 코드
+     * @param session HTTP 세션
+     * @return 처리 결과 안내 HTML 응답
+     */
     @GetMapping(value = "/oauth/google/callback", produces = MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
     public ResponseEntity<String> callback(
             @RequestParam(required = false) String code,
@@ -98,6 +111,13 @@ public class OAuthController {
         }
     }
 
+    /**
+     * 결과 안내용 단순 HTML 응답 생성
+     * @param status HTTP 상태 코드
+     * @param title 페이지 제목
+     * @param bodyHtml 이스케이프 처리된 본문 HTML
+     * @return HTML 응답 엔티티
+     */
     private ResponseEntity<String> page(HttpStatus status, String title, String bodyHtml) {
         // title 은 고정 문자열, bodyHtml 은 호출부에서 이스케이프 처리됨 (error 파라미터만 아래에서 이스케이프)
         String html = "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><title>" + title + "</title></head>"

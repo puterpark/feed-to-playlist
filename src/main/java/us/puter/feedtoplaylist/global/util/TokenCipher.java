@@ -31,6 +31,11 @@ public class TokenCipher {
         this.key = new SecretKeySpec(raw, "AES");
     }
 
+    /**
+     * 평문 토큰의 AES-256-GCM 암호화 및 Base64 인코딩
+     * @param plain 암호화할 평문 토큰
+     * @return Base64 인코딩된 암호문
+     */
     public String encrypt(String plain) {
         try {
             byte[] iv = new byte[IV_LENGTH];
@@ -46,6 +51,11 @@ public class TokenCipher {
         }
     }
 
+    /**
+     * 암호화된 Base64 문자열 복호화
+     * @param encoded encrypt() 로 생성된 Base64 암호문
+     * @return 복호화된 원본 토큰
+     */
     public String decrypt(String encoded) {
         try {
             ByteBuffer buffer = ByteBuffer.wrap(Base64.getDecoder().decode(encoded));

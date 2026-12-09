@@ -27,7 +27,10 @@ public class RssFeedClient {
     private static final long BASE_BACKOFF_MS = 500;
 
     /**
-     * YouTube RSS 는 유효한 채널에도 동시 요청이 몰리면 일시적으로 404/500 을 돌려주므로 지수 백오프로 재시도한다.
+     * 채널 RSS 피드 조회 (404/500 일시 오류 시 지수 백오프 재시도)
+     * @param channelId YouTube 채널 ID
+     * @return 최신 영상 피드 항목 목록 (최대 15개)
+     * @throws Exception XML 파싱 또는 네트워크·재시도 실패 시
      */
     public List<FeedEntry> fetch(String channelId) throws Exception {
         RestClientResponseException last = null;
