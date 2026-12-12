@@ -18,7 +18,11 @@ public record PollProperties(
         @DefaultValue("false")
         boolean skipShorts,
         @DefaultValue("false")
-        boolean skipLive
+        boolean skipLive,
+        @DefaultValue("false")
+        boolean cleanupUnavailable,
+        @DefaultValue("24h")
+        Duration cleanupInterval
 ) {
 
 }

@@ -4,10 +4,10 @@ import generated.jooq.obj.tables.pojos.Account;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import us.puter.feedtoplaylist.feed.model.PollResult;
 import us.puter.feedtoplaylist.feed.repository.AccountRepository;
 import us.puter.feedtoplaylist.feed.repository.SeenVideoRepository;
 import us.puter.feedtoplaylist.feed.service.FeedPollService;
-import us.puter.feedtoplaylist.feed.service.FeedPollService.PollResult;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -59,8 +59,8 @@ public class PollFeedJob {
 
             int purged = seenVideoRepository.deleteOlderThan(Instant.now().minus(SEEN_RETENTION));
 
-            log.info("[{}]: end - 계정[{}], 추가[{}], 건너뜀[{}], 실패[{}], 신규채널 기준설정[{}], 정리[{}]",
-                    JOB_NAME, accounts.size(), total.added(), total.skipped(), total.failed(), total.baselinedChannels(), purged);
+            log.info("[{}]: end - 계정[{}], 추가[{}], 건너뜀[{}], 실패[{}], 신규채널 기준설정[{}], 재생목록 정리[{}], seen 정리[{}]",
+                    JOB_NAME, accounts.size(), total.added(), total.skipped(), total.failed(), total.baselinedChannels(), total.removed(), purged);
         } finally {
             lock.unlock();
         }

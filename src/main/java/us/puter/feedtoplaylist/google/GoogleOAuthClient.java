@@ -11,6 +11,8 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 import us.puter.feedtoplaylist.global.exception.GoogleApiException;
 import us.puter.feedtoplaylist.global.properties.GoogleProperties;
+import us.puter.feedtoplaylist.google.model.TokenResponse;
+import us.puter.feedtoplaylist.google.model.UserInfo;
 
 @Component
 @RequiredArgsConstructor
@@ -25,14 +27,6 @@ public class GoogleOAuthClient {
 
     private final RestClient restClient;
     private final GoogleProperties properties;
-
-    public record TokenResponse(String accessToken, String refreshToken) {
-
-    }
-
-    public record UserInfo(String sub, String email) {
-
-    }
 
     /**
      * refresh token 발급을 보장하는 Google OAuth 동의 화면 URL 생성

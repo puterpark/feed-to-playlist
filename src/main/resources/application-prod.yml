@@ -61,3 +61,7 @@ feed:
     skip-shorts: true
     # 라이브 방송(예정/종료 포함) 제외 여부 (프리미어는 포함)
     skip-live: true
+    # 재생목록에 남은 삭제/비공개 영상 정리 여부 (직접 담은 영상도 대상이 될 수 있음)
+    cleanup-unavailable: ${POLL_CLEANUP_UNAVAILABLE:false}
+    # 재생목록 정리 주기 (재시작 시 초기화되어 첫 폴링에서 1회 실행)
+    cleanup-interval: ${POLL_CLEANUP_INTERVAL:24h}

@@ -6,7 +6,7 @@ import org.jooq.BatchBindStep;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
-import us.puter.feedtoplaylist.youtube.YouTubeClient.SubscribedChannel;
+import us.puter.feedtoplaylist.youtube.model.SubscribedChannel;
 
 import java.util.HashSet;
 import java.util.List;

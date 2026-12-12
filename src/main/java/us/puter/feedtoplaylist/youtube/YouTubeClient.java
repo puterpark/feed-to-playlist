@@ -7,13 +7,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import us.puter.feedtoplaylist.global.exception.GoogleApiException;
+import us.puter.feedtoplaylist.youtube.model.PlaylistItem;
+import us.puter.feedtoplaylist.youtube.model.SubscribedChannel;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -26,10 +30,6 @@ public class YouTubeClient {
     private static final String BASE = "https://www.googleapis.com/youtube/v3";
 
     private final RestClient restClient;
-
-    public record SubscribedChannel(String channelId, String title) {
-
-    }
 
     /**
      * 구독 중인 전체 채널 목록 조회
@@ -150,6 +150,72 @@ public class YouTubeClient {
         }
 
         return result;
+    }
+
+    /**
+     * 재생목록의 전체 항목 조회 (쿼터: 페이지당 1)
+     * @param accessToken 유효한 Google access token
+     * @param playlistId 대상 재생목록 ID
+     * @return 재생목록 항목 목록
+     */
+    public List<PlaylistItem> listPlaylistItems(String accessToken, String playlistId) {
+        List<PlaylistItem> result = new ArrayList<>();
+        String pageToken = null;
+
+        do {
+            JsonNode body = getPage(accessToken, "/playlistItems", Map.of("part", "snippet", "playlistId", playlistId), pageToken);
+            for (JsonNode item : body.path("items")) {
+                JsonNode snippet = item.path("snippet");
+                String videoId = snippet.path("resourceId").path("videoId").asText(null);
+                if (videoId != null) {
+                    result.add(new PlaylistItem(item.path("id").asText(), videoId, snippet.path("title").asText("")));
+                }
+            }
+            pageToken = body.path("nextPageToken").asText(null);
+        } while (pageToken != null);
+
+        return result;
+    }
+
+    /**
+     * 조회 가능한 영상 ID만 추려 반환 (삭제/비공개 영상은 응답에서 빠진다. 회원 우선 공개 등은 조회된다.) (쿼터: 50개당 1)
+     * @param accessToken 유효한 Google access token
+     * @param videoIds 확인할 YouTube 영상 ID 목록
+     * @return 조회된(접근 가능한) 영상 ID 집합
+     */
+    public Set<String> findExistingVideoIds(String accessToken, Collection<String> videoIds) {
+        Set<String> result = new HashSet<>();
+        List<String> ids = new ArrayList<>(videoIds);
+
+        for (int from = 0; from < ids.size(); from += 50) {
+            String joined = String.join(",", ids.subList(from, Math.min(from + 50, ids.size())));
+            JsonNode body = call(() -> restClient.get()
+                    .uri(BASE + "/videos?part=id&id={ids}&maxResults=50", joined)
+                    .headers(h -> h.setBearerAuth(accessToken))
+                    .retrieve()
+                    .body(JsonNode.class));
+            for (JsonNode item : body.path("items")) {
+                result.add(item.path("id").asText());
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * 재생목록 항목 삭제 (쿼터: 50)
+     * @param accessToken 유효한 Google access token
+     * @param playlistItemId 삭제할 재생목록 항목 ID (영상 ID 아님)
+     */
+    public void removePlaylistItem(String accessToken, String playlistItemId) {
+        call(() -> {
+            restClient.delete()
+                    .uri(BASE + "/playlistItems?id={id}", playlistItemId)
+                    .headers(h -> h.setBearerAuth(accessToken))
+                    .retrieve()
+                    .toBodilessEntity();
+            return null;
+        });
     }
 
     /**

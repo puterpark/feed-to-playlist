@@ -18,6 +18,8 @@ import us.puter.feedtoplaylist.global.exception.GoogleApiException;
 import us.puter.feedtoplaylist.global.properties.GoogleProperties;
 import us.puter.feedtoplaylist.global.util.TokenCipher;
 import us.puter.feedtoplaylist.google.GoogleOAuthClient;
+import us.puter.feedtoplaylist.google.model.TokenResponse;
+import us.puter.feedtoplaylist.google.model.UserInfo;
 
 import java.net.URI;
 import java.security.SecureRandom;
@@ -84,13 +86,13 @@ public class OAuthController {
         }
 
         try {
-            GoogleOAuthClient.TokenResponse token = oauthClient.exchangeCode(code);
+            TokenResponse token = oauthClient.exchangeCode(code);
             if (StringUtils.isBlank(token.refreshToken())) {
                 return page(HttpStatus.BAD_REQUEST, "refresh token 없음",
                         "refresh token 이 발급되지 않았습니다. https://myaccount.google.com/permissions 에서 이 앱의 권한을 삭제한 뒤 다시 시도하세요.");
             }
 
-            GoogleOAuthClient.UserInfo user = oauthClient.userInfo(token.accessToken());
+            UserInfo user = oauthClient.userInfo(token.accessToken());
             if (!googleProperties.allowedEmails().isEmpty() && !googleProperties.allowedEmails().contains(user.email())) {
                 log.warn("허용되지 않은 계정의 연결 시도: {}", user.email());
                 return page(HttpStatus.FORBIDDEN, "허용되지 않은 계정", "이 계정은 사용할 수 없습니다.");

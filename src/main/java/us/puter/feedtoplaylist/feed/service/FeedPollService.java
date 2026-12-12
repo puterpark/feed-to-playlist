@@ -9,7 +9,9 @@ import org.springframework.web.client.ResourceAccessException;
 import us.puter.feedtoplaylist.feed.client.LiveDetector;
 import us.puter.feedtoplaylist.feed.client.RssFeedClient;
 import us.puter.feedtoplaylist.feed.client.ShortsDetector;
+import us.puter.feedtoplaylist.feed.model.Candidate;
 import us.puter.feedtoplaylist.feed.model.FeedEntry;
+import us.puter.feedtoplaylist.feed.model.PollResult;
 import us.puter.feedtoplaylist.feed.repository.AccountRepository;
 import us.puter.feedtoplaylist.feed.repository.SeenVideoRepository;
 import us.puter.feedtoplaylist.feed.repository.SubscriptionRepository;
@@ -18,6 +20,7 @@ import us.puter.feedtoplaylist.global.properties.PollProperties;
 import us.puter.feedtoplaylist.global.util.TokenCipher;
 import us.puter.feedtoplaylist.google.GoogleOAuthClient;
 import us.puter.feedtoplaylist.youtube.YouTubeClient;
+import us.puter.feedtoplaylist.youtube.model.SubscribedChannel;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -47,24 +50,7 @@ public class FeedPollService {
     private final SeenVideoRepository seenVideoRepository;
     private final TokenCipher tokenCipher;
     private final PollProperties properties;
-
-    public record PollResult(int added, int skipped, int failed, int baselinedChannels) {
-
-        public static final PollResult EMPTY = new PollResult(0, 0, 0, 0);
-
-        /**
-         * 두 폴링 결과 합산
-         * @param o 합산할 다른 폴링 결과
-         * @return 항목별로 합산된 새 PollResult
-         */
-        public PollResult plus(PollResult o) {
-            return new PollResult(added + o.added, skipped + o.skipped, failed + o.failed, baselinedChannels + o.baselinedChannels);
-        }
-    }
-
-    private record Candidate(String channelId, FeedEntry entry) {
-
-    }
+    private final PlaylistCleanupService playlistCleanupService;
 
     /**
      * 계정 1회 폴링 (토큰 갱신 → 필요 시 구독 동기화 → RSS 수집 → 신규 영상 재생목록 추가)
@@ -92,12 +78,14 @@ public class FeedPollService {
         List<Subscription> subscriptions = subscriptionRepository.findByAccount(account.id());
         Map<String, List<FeedEntry>> feeds = fetchFeeds(subscriptions);
 
-        return process(account, accessToken, playlistId, subscriptions, feeds);
+        PollResult result = process(account, accessToken, playlistId, subscriptions, feeds);
+        int removed = playlistCleanupService.cleanupIfDue(account, accessToken, playlistId);
+        return result.toBuilder().removed(removed).build();
     }
 
     /**
      * 대상 재생목록 ID 확보 (저장된 값 → 제목으로 검색 → 신규 생성)
-     * @param account 대상 계정
+     * @param account     대상 계정
      * @param accessToken 유효한 Google access token
      * @return 확보된 재생목록 ID
      */
@@ -129,11 +117,11 @@ public class FeedPollService {
 
     /**
      * YouTube 구독 목록 조회 후 DB 동기화 및 동기화 시각 갱신
-     * @param account 대상 계정
+     * @param account     대상 계정
      * @param accessToken 유효한 Google access token
      */
     private void syncSubscriptions(Account account, String accessToken) {
-        List<YouTubeClient.SubscribedChannel> channels = youTubeClient.listSubscriptions(accessToken);
+        List<SubscribedChannel> channels = youTubeClient.listSubscriptions(accessToken);
         if (channels.isEmpty()) {
             // 일시적 응답 이상으로 전체 삭제되는 것을 방지
             log.warn("[{}] 구독 목록이 비어 있어 동기화를 건너뜁니다.", account.email());
@@ -173,11 +161,11 @@ public class FeedPollService {
 
     /**
      * 신규 채널 기준 설정 및 새 영상 필터링(라이브·쇼츠 제외) 후 게시 시간순 재생목록 추가
-     * @param account 대상 계정
-     * @param accessToken 유효한 Google access token
-     * @param playlistId 대상 재생목록 ID
+     * @param account       대상 계정
+     * @param accessToken   유효한 Google access token
+     * @param playlistId    대상 재생목록 ID
      * @param subscriptions 구독 채널 목록
-     * @param feeds 채널별 수집된 피드 맵
+     * @param feeds         채널별 수집된 피드 맵
      * @return 처리 결과 요약
      */
     private PollResult process(Account account, String accessToken, String playlistId,
@@ -310,6 +298,11 @@ public class FeedPollService {
             }
         }
 
-        return new PollResult(added, skipped, failed, baselined);
+        return PollResult.builder()
+                .added(added)
+                .skipped(skipped)
+                .failed(failed)
+                .baselinedChannels(baselined)
+                .build();
     }
 }

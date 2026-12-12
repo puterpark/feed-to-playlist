@@ -16,6 +16,7 @@
 5. 중복·비공개·삭제된 영상은 건너뜁니다. API 쿼터 초과, 재생목록 삭제, 재생목록 가득 참(5000개)이면 해당 계정 처리를 중단하고 다음 실행에 이어서 처리합니다.
 6. refresh token 이 폐기(`invalid_grant`)되면 계정을 `REVOKED` 로 표시합니다. 다시 로그인하면 복구됩니다.
 7. `max-age`(기본 3일)보다 오래된 영상은 새 영상으로 취급하지 않습니다. `skip-shorts` 가 켜져 있으면 쇼츠를, `skip-live` 가 켜져 있으면 라이브 방송을 건너뜁니다(프리미어는 포함). 공개 예정인 프리미어는 `seen_video` 에 기록하지 않고 다음 실행에서 다시 확인합니다.
+8. `cleanup-unavailable` 이 켜져 있으면(기본 꺼짐) `cleanup-interval`(기본 24시간)마다 재생목록에서 삭제/비공개된 영상을 제거합니다. 회원 우선 공개 영상은 조회되므로 제거하지 않습니다. 직접 담은 영상도 대상이 될 수 있고, 항목당 쿼터 50이 소모됩니다. 재시작하면 주기가 초기화되어 첫 폴링에서 1회 실행됩니다.
 
 ## 실행 구조
 
@@ -99,6 +100,8 @@ create index seen_video_created_at_ix on seen_video (created_at);
 | `POLL_MAX_AGE`                             | (선택, 기본 `3d`) 이 시간보다 오래된 영상은 새 영상으로 취급하지 않음                         |
 | `POLL_SUBSCRIPTION_SYNC_INTERVAL`          | (선택, 기본 `6h`) 구독 채널 목록 재동기화 주기                                      |
 | `POLL_RSS_CONCURRENCY`                     | (선택, 기본 `8`) RSS 동시 요청 수                                            |
+| `POLL_CLEANUP_UNAVAILABLE`                 | (선택, 기본 `false`) 재생목록에 남은 삭제/비공개 영상 정리 여부                           |
+| `POLL_CLEANUP_INTERVAL`                    | (선택, 기본 `24h`) 재생목록 정리 주기                                           |
 
 - 시간 값은 `72h`, `3d`, `10m` 처럼 단위 접미사로 씁니다.
 - `POLL_*` 는 줄을 **지우면** 기본값이 쓰입니다. `POLL_MAX_AGE=` 처럼 값만 비워 두면 빈 문자열이 들어가므로 주의하세요.
