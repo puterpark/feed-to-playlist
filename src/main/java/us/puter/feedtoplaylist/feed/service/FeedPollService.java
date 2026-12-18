@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
 import us.puter.feedtoplaylist.feed.client.LiveDetector;
+import us.puter.feedtoplaylist.feed.client.Result;
 import us.puter.feedtoplaylist.feed.client.RssFeedClient;
 import us.puter.feedtoplaylist.feed.client.ShortsDetector;
 import us.puter.feedtoplaylist.feed.model.Candidate;
@@ -232,14 +233,14 @@ public class FeedPollService {
 
             String liveBroadcastContent = liveBroadcasts.get(videoId);
             if (liveBroadcastContent != null) {
-                LiveDetector.Result liveResult = liveDetector.detect(videoId);
-                if (liveResult == LiveDetector.Result.LIVE) {
+                Result liveResult = liveDetector.detect(videoId);
+                if (liveResult == Result.LIVE) {
                     seenVideoRepository.markSeen(accountId, List.of(videoId));
                     skipped++;
                     log.info("[{}] 건너뜀(라이브): {} ({})", email, title, videoId);
                     continue;
                 }
-                if (liveResult == LiveDetector.Result.UNKNOWN) {
+                if (liveResult == Result.UNKNOWN) {
                     // 라이브 여부를 확인하지 못한 영상: seen 처리하지 않고 다음 실행에서 재시도한다.
                     skipped++;
                     log.info("[{}] 건너뜀(라이브 판별 불가, 다음 실행에서 재시도): {} ({})", email, title, videoId);

@@ -20,8 +20,6 @@ import java.util.regex.Pattern;
 @Slf4j
 public class LiveDetector {
 
-    public enum Result { LIVE, NOT_LIVE, UNKNOWN }
-
     private static final String LIVE_CONTENT_MARKER = "\"isLiveContent\":true";
     private static final Pattern PLAYABILITY_STATUS =
             Pattern.compile("\"playabilityStatus\":\\{\"status\":\"([A-Z_]+)\"");
@@ -50,8 +48,8 @@ public class LiveDetector {
             String status = playability.find() ? playability.group(1) : "없음";
             // 봇 확인·로그인 요구 페이지에는 표식이 없으므로 정상(OK) 페이지일 때만 라이브 아님으로 확정한다.
             boolean normal = response.statusCode() == 200 && "OK".equals(status);
-            log.info("라이브 {}으로 판별: videoId[{}] HTTP[{}] playabilityStatus[{}] url[{}]",
-                    normal ? "아님" : "판별 불가", videoId, response.statusCode(), status, response.uri());
+            log.info("라이브 판별 결과 - [{}]: videoId[{}], HTTP[{}], playabilityStatus[{}], url[{}]",
+                    normal ? "라이브 아님" : "확인 불가", videoId, response.statusCode(), status, response.uri());
             return normal ? Result.NOT_LIVE : Result.UNKNOWN;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
