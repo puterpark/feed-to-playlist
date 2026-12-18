@@ -232,10 +232,17 @@ public class FeedPollService {
 
             String liveBroadcastContent = liveBroadcasts.get(videoId);
             if (liveBroadcastContent != null) {
-                if (liveDetector.isLiveContent(videoId)) {
+                LiveDetector.Result liveResult = liveDetector.detect(videoId);
+                if (liveResult == LiveDetector.Result.LIVE) {
                     seenVideoRepository.markSeen(accountId, List.of(videoId));
                     skipped++;
                     log.info("[{}] 건너뜀(라이브): {} ({})", email, title, videoId);
+                    continue;
+                }
+                if (liveResult == LiveDetector.Result.UNKNOWN) {
+                    // 라이브 여부를 확인하지 못한 영상: seen 처리하지 않고 다음 실행에서 재시도한다.
+                    skipped++;
+                    log.info("[{}] 건너뜀(라이브 판별 불가, 다음 실행에서 재시도): {} ({})", email, title, videoId);
                     continue;
                 }
                 if ("upcoming".equals(liveBroadcastContent)) {

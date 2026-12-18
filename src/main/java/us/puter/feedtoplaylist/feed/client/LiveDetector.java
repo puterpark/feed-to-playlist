@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 @Slf4j
 public class LiveDetector {
 
+    public enum Result { LIVE, NOT_LIVE, UNKNOWN }
+
     private static final String LIVE_CONTENT_MARKER = "\"isLiveContent\":true";
     private static final Pattern PLAYABILITY_STATUS =
             Pattern.compile("\"playabilityStatus\":\\{\"status\":\"([A-Z_]+)\"");
@@ -32,29 +34,31 @@ public class LiveDetector {
     /**
      * watch 페이지의 "isLiveContent":true 포함 여부로 실제 라이브 방송 판별
      * @param videoId YouTube 영상 ID
-     * @return 실제 라이브 방송 여부 (실패 시 false)
+     * @return 판별 결과 (네트워크 예외 시 NOT_LIVE, 로그인/봇 확인 등 비정상 페이지는 UNKNOWN)
      */
-    public boolean isLiveContent(String videoId) {
+    public Result detect(String videoId) {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create("https://www.youtube.com/watch?v=" + videoId))
                     .GET()
                     .timeout(Duration.ofSeconds(10))
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            boolean live = response.statusCode() == 200 && response.body().contains(LIVE_CONTENT_MARKER);
-            if (!live) {
-                // 봇 확인·로그인 요구 페이지는 예외 없이 false 가 되므로 근거를 남긴다.
-                Matcher playability = PLAYABILITY_STATUS.matcher(response.body());
-                log.info("라이브 아님으로 판별: videoId[{}] HTTP[{}] playabilityStatus[{}] url[{}]", videoId,
-                        response.statusCode(), playability.find() ? playability.group(1) : "없음", response.uri());
+            if (response.statusCode() == 200 && response.body().contains(LIVE_CONTENT_MARKER)) {
+                return Result.LIVE;
             }
-            return live;
+            Matcher playability = PLAYABILITY_STATUS.matcher(response.body());
+            String status = playability.find() ? playability.group(1) : "없음";
+            // 봇 확인·로그인 요구 페이지에는 표식이 없으므로 정상(OK) 페이지일 때만 라이브 아님으로 확정한다.
+            boolean normal = response.statusCode() == 200 && "OK".equals(status);
+            log.info("라이브 {}으로 판별: videoId[{}] HTTP[{}] playabilityStatus[{}] url[{}]",
+                    normal ? "아님" : "판별 불가", videoId, response.statusCode(), status, response.uri());
+            return normal ? Result.NOT_LIVE : Result.UNKNOWN;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
+            return Result.NOT_LIVE;
         } catch (Exception e) {
             log.warn("라이브 판별 실패: videoId[{}] - {}", videoId, e.toString());
-            return false;
+            return Result.NOT_LIVE;
         }
     }
 }
