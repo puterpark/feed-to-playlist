@@ -15,17 +15,19 @@
 4. 추가에 성공한 영상만 `seen_video` 에 기록하므로, 실패한 영상은 다음 실행에서 재시도됩니다.
 5. 중복·비공개·삭제된 영상은 건너뜁니다. API 쿼터 초과, 재생목록 삭제, 재생목록 가득 참(5000개)이면 해당 계정 처리를 중단하고 다음 실행에 이어서 처리합니다.
 6. refresh token 이 폐기(`invalid_grant`)되면 계정을 `REVOKED` 로 표시합니다. 다시 로그인하면 복구됩니다.
-7. `max-age`(기본 3일)보다 오래된 영상은 새 영상으로 취급하지 않습니다. `skip-shorts` 가 켜져 있으면 쇼츠를, `skip-live` 가 켜져 있으면 라이브 방송을 건너뜁니다(프리미어는 포함). 공개 예정인 프리미어는 `seen_video` 에 기록하지 않고 다음 실행에서 다시 확인합니다. 라이브 여부를 확인하지 못한 영상(로그인/봇 확인 페이지 등)도 같은 방식으로 다음 실행에서 다시 확인합니다.
-8. `cleanup-unavailable` 이 켜져 있으면(기본 꺼짐) `cleanup-interval`(기본 24시간)마다 재생목록에서 삭제/비공개된 영상을 제거합니다. 회원 우선 공개 영상은 조회되므로 제거하지 않습니다. 직접 담은 영상도 대상이 될 수 있고, 항목당 쿼터 50이 소모됩니다. 재시작하면 주기가 초기화되어 첫 폴링에서 1회 실행됩니다.
+7. `max-age`(기본 3일)보다 오래된 영상은 새 영상으로 취급하지 않습니다. `skip-shorts` 가 켜져 있으면 쇼츠를, `skip-live` 가 켜져 있으면 라이브 방송을 건너뜁니다(프리미어는 포함). 공개 예정인 프리미어는 `seen_video` 에 기록하지 않고 다음
+   실행에서 다시 확인합니다. 라이브 여부를 확인하지 못한 영상(로그인/봇 확인 페이지 등)도 같은 방식으로 다음 실행에서 다시 확인합니다.
+8. `cleanup-unavailable` 이 켜져 있으면(기본 꺼짐) `cleanup-interval`(기본 24시간)마다 재생목록에서 삭제/비공개된 영상을 제거합니다. 회원 우선 공개 영상은 조회되므로 제거하지 않습니다. 직접 담은 영상도 대상이 될 수 있고, 항목당 쿼터 50이
+   소모됩니다. 재시작하면 주기가 초기화되어 첫 폴링에서 1회 실행됩니다.
 
 ## 실행 구조
 
-앱은 **두 가지 모드**로 쓰고, 둘은 같은 DB 를 공유합니다. 폴링은 Jenkins 같은 외부 스케줄러가 `job` 모드를 주기적으로 호출하는 방식입니다. (resetask-api 와 같은 패턴)
+앱은 **두 가지 모드**로 쓰고, 둘은 같은 DB 를 공유합니다. 폴링은 Jenkins 같은 외부 스케줄러가 `job` 모드를 주기적으로 호출하는 방식입니다.
 
-| 모드 | 프로파일             | 역할                                                           |
-|----|------------------|--------------------------------------------------------------|
-| 웹  | `local` / `prod` | OAuth 연결 화면(`/oauth/google/login`) 제공. 계정을 연결할 때만 떠 있으면 됩니다. |
-| 잡  | `job` (웹 서버 없음)  | 폴링 1회 실행 후 종료. 외부 스케줄러가 주기적으로 호출합니다.                         |
+| 모드 | 프로파일             | 역할                                                                              |
+|------|----------------------|-----------------------------------------------------------------------------------|
+| 웹   | `local` / `prod`     | OAuth 연결 화면(`/oauth/google/login`) 제공. 계정을 연결할 때만 떠 있으면 됩니다. |
+| 잡   | `job` (웹 서버 없음) | 폴링 1회 실행 후 종료. 외부 스케줄러가 주기적으로 호출합니다.                     |
 
 - `application.yml`: 기본 프로파일 `local`
 - `application-local.yml`: 로컬 개발. `.env` 파일을 읽습니다.
@@ -49,17 +51,17 @@
 ```sql
 create table account
 (
-    id                      uuid                      not null
+    id                      uuid                                            not null
         primary key,
-    google_sub              varchar(64)               not null
+    google_sub              varchar(64)                                     not null
         unique,
-    email                   varchar(320)              not null,
-    refresh_token_enc       varchar(2048)             not null,
+    email                   varchar(320)                                    not null,
+    refresh_token_enc       varchar(2048)                                   not null,
     playlist_id             varchar(64),
     status                  varchar(16) default 'ACTIVE'::character varying not null,
     subscriptions_synced_at timestamp,
-    created_at              timestamp   default now() not null,
-    updated_at              timestamp   default now() not null
+    created_at              timestamp   default now()                       not null,
+    updated_at              timestamp   default now()                       not null
 );
 
 create table subscription
@@ -90,18 +92,18 @@ create index seen_video_created_at_ix on seen_video (created_at);
 
 ### 환경변수
 
-| 변수                                         | 설명                                                                  |
-|--------------------------------------------|---------------------------------------------------------------------|
-| `JDBC_URL`, `JDBC_USER`, `JDBC_PASSWORD`   | PostgreSQL 접속 정보. 예) `jdbc:postgresql://host:5432/feed_to_playlist` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth 클라이언트                                                         |
-| `GOOGLE_REDIRECT_URI`                      | 승인된 리디렉션 URI 와 일치해야 함. 서버는 `https://도메인/oauth/google/callback`      |
-| `TOKEN_ENCRYPTION_KEY`                     | refresh token 암호화 키. base64 32바이트: `openssl rand -base64 32`        |
-| `ALLOWED_EMAILS`                           | (선택) 쉼표 구분. 지정하면 해당 계정만 연결 허용, 비우면 누구나 연결 가능                        |
-| `POLL_MAX_AGE`                             | (선택, 기본 `3d`) 이 시간보다 오래된 영상은 새 영상으로 취급하지 않음                         |
-| `POLL_SUBSCRIPTION_SYNC_INTERVAL`          | (선택, 기본 `6h`) 구독 채널 목록 재동기화 주기                                      |
-| `POLL_RSS_CONCURRENCY`                     | (선택, 기본 `8`) RSS 동시 요청 수                                            |
-| `POLL_CLEANUP_UNAVAILABLE`                 | (선택, 기본 `false`) 재생목록에 남은 삭제/비공개 영상 정리 여부                           |
-| `POLL_CLEANUP_INTERVAL`                    | (선택, 기본 `24h`) 재생목록 정리 주기                                           |
+| 변수                                       | 설명                                                                              |
+|--------------------------------------------|-----------------------------------------------------------------------------------|
+| `JDBC_URL`, `JDBC_USER`, `JDBC_PASSWORD`   | PostgreSQL 접속 정보. 예) `jdbc:postgresql://host:5432/feed_to_playlist`          |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth 클라이언트                                                                  |
+| `GOOGLE_REDIRECT_URI`                      | 승인된 리디렉션 URI 와 일치해야 함. 서버는 `https://도메인/oauth/google/callback` |
+| `TOKEN_ENCRYPTION_KEY`                     | refresh token 암호화 키. base64 32바이트: `openssl rand -base64 32`               |
+| `ALLOWED_EMAILS`                           | (선택) 쉼표 구분. 지정하면 해당 계정만 연결 허용, 비우면 누구나 연결 가능         |
+| `POLL_MAX_AGE`                             | (선택, 기본 `3d`) 이 시간보다 오래된 영상은 새 영상으로 취급하지 않음             |
+| `POLL_SUBSCRIPTION_SYNC_INTERVAL`          | (선택, 기본 `6h`) 구독 채널 목록 재동기화 주기                                    |
+| `POLL_RSS_CONCURRENCY`                     | (선택, 기본 `8`) RSS 동시 요청 수                                                 |
+| `POLL_CLEANUP_UNAVAILABLE`                 | (선택, 기본 `false`) 재생목록에 남은 삭제/비공개 영상 정리 여부                   |
+| `POLL_CLEANUP_INTERVAL`                    | (선택, 기본 `24h`) 재생목록 정리 주기                                             |
 
 - 시간 값은 `72h`, `3d`, `10m` 처럼 단위 접미사로 씁니다.
 - `POLL_*` 는 줄을 **지우면** 기본값이 쓰입니다. `POLL_MAX_AGE=` 처럼 값만 비워 두면 빈 문자열이 들어가므로 주의하세요.

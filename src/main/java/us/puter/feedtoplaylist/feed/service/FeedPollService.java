@@ -243,7 +243,8 @@ public class FeedPollService {
                 if (liveResult == Result.UNKNOWN) {
                     // 라이브 여부를 확인하지 못한 영상: seen 처리하지 않고 다음 실행에서 재시도한다.
                     skipped++;
-                    log.info("[{}] 건너뜀(라이브 판별 불가, 다음 실행에서 재시도): {} ({})", email, title, videoId);
+                    log.info("[{}] 건너뜀(라이브 판별 불가, 다음 실행에서 재시도): {} ({}), liveBroadcastContent[{}]",
+                            email, title, videoId, liveBroadcastContent);
                     continue;
                 }
                 if ("upcoming".equals(liveBroadcastContent)) {
